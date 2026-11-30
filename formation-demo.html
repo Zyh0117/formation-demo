@@ -238,6 +238,17 @@
     letter-spacing: .5px;
     margin: 10px 0 6px;
   }
+  .squad-panel .coach-row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 8px; margin: 4px 0 8px;
+    background: #f5f6f8; border-radius: 8px; font-size: 12px;
+  }
+  .squad-panel .coach-row > span { font-weight: 700; color: #555; margin-right: auto; }
+  .coach-btn {
+    padding: 3px 10px; border-radius: 6px; border: 1px solid #ddd;
+    background: #fff; cursor: pointer; font-size: 12px; color: #555;
+  }
+  .coach-btn.has { background: #fff8e1; border-color: #fbc02d; color: #4e342e; font-weight: 700; }
   .player-row {
     display: flex;
     align-items: center;
@@ -336,6 +347,21 @@
     position: relative;
   }
   .player-marker:hover .num { transform: scale(1.12); }
+  /* 队长袖标：圆圈左上角 */
+  .player-marker .cap-band {
+    position: absolute;
+    top: -4px; left: -4px;
+    width: 15px; height: 15px;
+    border-radius: 50%;
+    background: #ffc107;
+    color: #4e342e;
+    font-size: 10px;
+    font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    border: 1.5px solid #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,.5);
+    z-index: 2;
+  }
   .player-marker.home .num { background: var(--home); color: #fff; border: 2px solid #fff; }
   .player-marker.away .num { background: var(--away); color: #263238; border: 2px solid #90a4ae; }
   .player-marker.pickable .num::after {
@@ -418,6 +444,14 @@
     box-shadow: 0 1px 2px rgba(0,0,0,.4);
     border: 1px solid #fff;
   }
+  /* 乌龙球：紫圆 */
+  .badge-og { width:16px;height:16px;border-radius:50%;background:#ab47bc;color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.5);border:1.5px solid #fff; }
+  /* 点球进球：蓝圆 */
+  .badge-pen { width:16px;height:16px;border-radius:50%;background:#1976d2;color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.5);border:1.5px solid #fff; }
+  /* 点球射失：灰圆 */
+  .badge-penmiss { width:16px;height:16px;border-radius:50%;background:#616161;color:#fff;font-size:9px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.5);border:1.5px solid #fff; }
+  /* 受伤：红十字 */
+  .badge-injury { width:16px;height:16px;border-radius:50%;background:#e53935;color:#fff;font-size:11px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.5);border:1.5px solid #fff; }
   /* 换人标记：箭头 + 分钟，显示在名字下方 */
   .player-marker .sub-tag {
     position: absolute;
@@ -477,6 +511,11 @@
   .dot.assist { background: #43a047; }
   .dot.yellow { background: #fbc02d; }
   .dot.red { background: #e53935; }
+  .dot.og { background: #ab47bc; }
+  .dot.pen { background: #1976d2; }
+  .dot.penmiss { background: #616161; }
+  .dot.injury { background: #e53935; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; line-height: 1; }
+  .dot.captain { background: #ffc107; color: #4e342e; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; line-height: 1; }
   .dot.sub { background: #ffb74d; }
 
   /* 弹层 */
@@ -572,6 +611,11 @@
       <span><i class="dot yellow"></i>黄牌</span>
       <span><i class="dot red"></i>红牌</span>
       <span><i class="dot sub"></i>换人</span>
+      <span><i class="dot og"></i>乌龙</span>
+      <span><i class="dot pen"></i>点球进</span>
+      <span><i class="dot penmiss"></i>点球失</span>
+      <span><i class="dot injury">✚</i>受伤</span>
+      <span><i class="dot captain">C</i>队长</span>
     </div>
   </section>
   <aside class="squad-panel" id="awaySquad"></aside>
@@ -604,8 +648,8 @@
     pendingSub: null,        // { team, playerId } 待换上的替补
     search: { home: '', away: '' },
     teams: {
-      home: { formation: '4-3-3', slots: [], subs: [] },
-      away: { formation: '4-4-2', slots: [], subs: [] }
+      home: { formation: '4-3-3', slots: [], subs: [], coach: { yellow: 0, red: 0 } },
+      away: { formation: '4-4-2', slots: [], subs: [], coach: { yellow: 0, red: 0 } }
     }
   };
 
@@ -622,19 +666,23 @@
         formation: state.teams.home.formation,
         slots: state.teams.home.slots.map(function (s) {
           return { playerId: s.playerId, goals: s.goals, assists: s.assists,
-                   yellow: s.yellow, red: s.red, subIn: s.subIn, subOut: s.subOut,
+                   yellow: s.yellow, red: s.red, ownGoals: s.ownGoals, penScored: s.penScored,
+                   penMissed: s.penMissed, injury: s.injury, subIn: s.subIn, subOut: s.subOut, captain: s.captain,
                    outs: (s.outs || []).map(function (o) { return Object.assign({}, o); }) };
         }),
-        subs: state.teams.home.subs
+        subs: state.teams.home.subs,
+        coach: state.teams.home.coach
       },
       away: {
         formation: state.teams.away.formation,
         slots: state.teams.away.slots.map(function (s) {
           return { playerId: s.playerId, goals: s.goals, assists: s.assists,
-                   yellow: s.yellow, red: s.red, subIn: s.subIn, subOut: s.subOut,
+                   yellow: s.yellow, red: s.red, ownGoals: s.ownGoals, penScored: s.penScored,
+                   penMissed: s.penMissed, injury: s.injury, subIn: s.subIn, subOut: s.subOut, captain: s.captain,
                    outs: (s.outs || []).map(function (o) { return Object.assign({}, o); }) };
         }),
-        subs: state.teams.away.subs
+        subs: state.teams.away.subs,
+        coach: state.teams.away.coach
       }
     });
   }
@@ -647,10 +695,12 @@
       var t = state.teams[team];
       var formation = FORMATIONS.indexOf(src.formation) >= 0 ? src.formation : t.formation;
       t.formation = formation;
+      t.coach = { yellow: (src.coach && src.coach.yellow) || 0, red: (src.coach && src.coach.red) || 0 };
       // 用阵型重建坐标，再按索引回填球员与统计
       t.slots = buildSlots(formation, teamSide(team)).map(function (s) {
         return { line: s.line, idx: s.idx, x: s.x, y: s.y, pos: s.pos, playerId: null,
-                 goals: 0, assists: 0, yellow: 0, red: 0, subIn: null, subOut: null, outs: [] };
+                 goals: 0, assists: 0, yellow: 0, red: 0, ownGoals: 0, penScored: 0, penMissed: 0,
+                 injury: false, subIn: null, subOut: null, outs: [], captain: false };
       });
       (src.slots || []).forEach(function (os, i) {
         var target = t.slots[i];
@@ -660,13 +710,20 @@
         target.assists = os.assists || 0;
         target.yellow = os.yellow || 0;
         target.red = os.red || 0;
+        target.captain = !!os.captain;
+        target.ownGoals = os.ownGoals || 0;
+        target.penScored = os.penScored || 0;
+        target.penMissed = os.penMissed || 0;
+        target.injury = !!os.injury;
         target.subIn = (os.subIn == null ? null : os.subIn);
         target.subOut = (os.subOut == null ? null : os.subOut);
         target.outs = (os.outs || []).map(function (o) {
           return {
             playerId: o.playerId, at: o.at, byName: o.byName,
             goals: o.goals || 0, assists: o.assists || 0,
-            yellow: o.yellow || 0, red: o.red || 0
+            yellow: o.yellow || 0, red: o.red || 0,
+            ownGoals: o.ownGoals || 0, penScored: o.penScored || 0, penMissed: o.penMissed || 0,
+            injury: !!o.injury
           };
         });
       });
@@ -811,9 +868,11 @@
   function initTeam(team) {
     var t = state.teams[team];
     var players = team === 'home' ? HOME_PLAYERS : AWAY_PLAYERS;
+    t.coach = { yellow: 0, red: 0 };
     t.slots = buildSlots(t.formation, teamSide(team)).map(function (s) {
       return { line: s.line, idx: s.idx, x: s.x, y: s.y, pos: s.pos, playerId: null,
-               goals: 0, assists: 0, yellow: 0, red: 0, subIn: null, subOut: null };
+               goals: 0, assists: 0, yellow: 0, red: 0, ownGoals: 0, penScored: 0, penMissed: 0,
+               injury: false, subIn: null, subOut: null, captain: false };
     });
     // 赛前清空：所有球员先进入候选名单，由用户手动摆放
     t.subs = players.map(function (p) { return { playerId: p.id }; });
@@ -848,6 +907,12 @@
     html += '<input class="squad-search" type="text" id="' + team + 'Search" data-team="' + team + '" ' +
             'placeholder="搜索号码或姓名" value="' + q.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">';
     html += '<div class="sub-heading">首发 ' + t.slots.length + ' 人 · ' + t.formation + '</div>';
+    if (state.mode === 'stats') {
+      html += '<div class="coach-row"><span>教练牌</span>' +
+        '<button data-action="coach-card" data-team="' + team + '" class="coach-btn' + (t.coach.yellow ? ' has' : '') + '">🟨 ' + t.coach.yellow + '</button>' +
+        '<button data-action="coach-card" data-team="' + team + '" class="coach-btn' + (t.coach.red ? ' has' : '') + '">🟥 ' + t.coach.red + '</button>' +
+        '</div>';
+    }
 
     var shownOnPitch = 0;
     // 按槽位顺序渲染：当前在场球员 + 该位置被换下的球员（↓）
@@ -858,7 +923,11 @@
         shownOnPitch++;
         var badges = '';
         if (slot.goals) badges += '<span class="mini-badge" style="background:#26c6da">球' + slot.goals + '</span>';
+        if (slot.ownGoals) badges += '<span class="mini-badge" style="background:#ab47bc">乌' + slot.ownGoals + '</span>';
         if (slot.assists) badges += '<span class="mini-badge" style="background:#43a047">助' + slot.assists + '</span>';
+        if (slot.penScored) badges += '<span class="mini-badge" style="background:#1976d2">点' + slot.penScored + '</span>';
+        if (slot.penMissed) badges += '<span class="mini-badge" style="background:#616161">失' + slot.penMissed + '</span>';
+        if (slot.injury) badges += '<span class="mini-badge" style="background:#e53935">✚</span>';
         if (slot.red) badges += '<span class="mini-badge" style="background:#e53935">红</span>';
         if (slot.yellow) badges += '<span class="mini-badge" style="background:#fbc02d;color:#4e342e">黄' + slot.yellow + '</span>';
         var inTag = slot.subIn != null ? '<span class="sub-min in">↑' + slot.subIn + "'</span> " : '';
@@ -989,7 +1058,11 @@
         var cls = team === 'home' ? 'home' : 'away';
         var badges = '';
         if (s.goals) badges += '<span class="badge badge-goal" title="进球 ' + s.goals + '">' + (s.goals > 1 ? s.goals : '') + '</span>';
+        if (s.ownGoals) badges += '<span class="badge badge-og" title="乌龙球 ' + s.ownGoals + '">乌' + s.ownGoals + '</span>';
         if (s.assists) badges += '<span class="badge badge-assist" title="助攻 ' + s.assists + '">' + (s.assists > 1 ? s.assists : '') + '</span>';
+        if (s.penScored) badges += '<span class="badge badge-pen" title="点球进球 ' + s.penScored + '">点' + s.penScored + '</span>';
+        if (s.penMissed) badges += '<span class="badge badge-penmiss" title="点球射失 ' + s.penMissed + '">失' + s.penMissed + '</span>';
+        if (s.injury) badges += '<span class="badge badge-injury" title="受伤">✚</span>';
         if (s.yellow) badges += '<span class="badge badge-yellow" title="黄牌 ' + s.yellow + '"></span>';
         if (s.red) badges += '<span class="badge badge-red" title="红牌"></span>';
         var subTag = '';
@@ -999,7 +1072,7 @@
         html += '<div class="player-marker ' + cls + '" style="left:' + x + '%;top:' + y + '%;" ' +
                 'data-team="' + team + '" data-slot="' + i + '" data-player="' + p.id + '" data-action="click-player">' +
                 '<div class="pos-tag">' + (s.pos || '') + '</div>' +
-                '<div class="num">' + p.jn +
+                '<div class="num">' + (s.captain ? '<span class="cap-band">C</span>' : '') + p.jn +
                 (badges ? '<div class="badges">' + badges + '</div>' : '') +
                 '</div>' +
                 subTag + '</div>';
@@ -1080,6 +1153,9 @@
       var outIdx = parseInt(t.getAttribute('data-out'), 10);
       if (!state.pendingSub) pushHistory();
       openStatModal(team, slotIdx, outIdx);
+    } else if (action === 'coach-card') {
+      if (!state.pendingSub) pushHistory();
+      openCoachModal(team);
     }
   }
 
@@ -1178,6 +1254,17 @@
     html += row('助攻', 'assists');
     html += row('黄牌', 'yellow');
     html += row('红牌', 'red');
+    html += row('乌龙球', 'ownGoals');
+    html += row('点球进球', 'penScored');
+    html += row('点球射失', 'penMissed');
+    html += '<div class="stat-row"><span class="label">受伤</span>' +
+      '<div class="ctl"><button data-action="toggle-injury" class="' +
+      (s.injury ? 'on' : '') + '">' + (s.injury ? '✓ 已标注受伤' : '标注受伤') + '</button></div></div>';
+    if (!isOut) {
+      html += '<div class="stat-row"><span class="label">队长（C）</span>' +
+        '<div class="ctl"><button data-action="toggle-captain" class="' +
+        (s.captain ? 'on' : '') + '">' + (s.captain ? '✓ 已是队长' : '设为队长') + '</button></div></div>';
+    }
     html += '<button class="close-btn">完成</button>';
 
     var mask = document.getElementById('mask');
@@ -1196,6 +1283,56 @@
         renderSquad(team);          // 刷新名单徽章
         saveLocal();
         openStatModal(team, slotIdx, outIdx);   // 重绘弹窗
+      };
+    });
+    var capBtn = modal.querySelector('button[data-action="toggle-captain"]');
+    if (capBtn) capBtn.onclick = function () {
+      if (!s.captain) {
+        t.slots.forEach(function (x) { x.captain = false; });   // 队长唯一：清除同队其他队长
+        s.captain = true;
+      } else {
+        s.captain = false;
+      }
+      renderPitch(); renderSquad(team); saveLocal();
+      openStatModal(team, slotIdx, outIdx);
+    };
+    var injBtn = modal.querySelector('button[data-action="toggle-injury"]');
+    if (injBtn) injBtn.onclick = function () {
+      s.injury = !s.injury;
+      renderPitch(); renderSquad(team); saveLocal();
+      openStatModal(team, slotIdx, outIdx);
+    };
+    modal.querySelector('.close-btn').onclick = closeModal;
+  }
+
+  function openCoachModal(team) {
+    var t = state.teams[team];
+    var teamName = team === 'home' ? '主队' : '客队';
+    function row(label, key) {
+      return '<div class="stat-row"><span class="label">' + label + '</span>' +
+        '<div class="ctl">' +
+          '<button data-op="dec" data-key="' + key + '">−</button>' +
+          '<span class="val">' + t.coach[key] + '</span>' +
+          '<button data-op="inc" data-key="' + key + '">+</button>' +
+        '</div></div>';
+    }
+    var html = '<h3>教练牌标注 · ' + teamName + '</h3>';
+    html += row('黄牌', 'yellow');
+    html += row('红牌', 'red');
+    html += '<button class="close-btn">完成</button>';
+    var mask = document.getElementById('mask');
+    var modal = document.getElementById('modal');
+    modal.innerHTML = html;
+    mask.classList.add('open');
+    modal.querySelectorAll('button[data-op]').forEach(function (btn) {
+      btn.onclick = function () {
+        var key = btn.getAttribute('data-key');
+        var op = btn.getAttribute('data-op');
+        if (op === 'inc') t.coach[key]++;
+        else if (t.coach[key] > 0) t.coach[key]--;
+        if (key === 'red' && t.coach.red > 0) t.coach.yellow = 0;
+        render(); saveLocal();
+        openCoachModal(team);
       };
     });
     modal.querySelector('.close-btn').onclick = closeModal;
@@ -1237,13 +1374,19 @@
         goals: slot.goals,
         assists: slot.assists,
         yellow: slot.yellow,
-        red: slot.red
+        red: slot.red,
+        ownGoals: slot.ownGoals,
+        penScored: slot.penScored,
+        penMissed: slot.penMissed,
+        injury: slot.injury
       };
       // 替补进入场上该槽位
       slot.playerId = inPlayer.id;
       slot.goals = slot.assists = slot.yellow = slot.red = 0;
+      slot.ownGoals = slot.penScored = slot.penMissed = 0; slot.injury = false;
       slot.subIn = min;
       slot.subOut = null;
+      slot.captain = false;   // 换人后队长袖标不自动继承，由用户重新指定
       // 替补不离开替补席，只标注「↑分钟」和「换下谁」
       t.subs.forEach(function (s) {
         if (s.playerId === inPlayer.id) {
@@ -1261,7 +1404,11 @@
           goals: outStats.goals,
           assists: outStats.assists,
           yellow: outStats.yellow,
-          red: outStats.red
+          red: outStats.red,
+          ownGoals: outStats.ownGoals,
+          penScored: outStats.penScored,
+          penMissed: outStats.penMissed,
+          injury: outStats.injury
         });
       }
       state.pendingSub = null;
@@ -1342,8 +1489,18 @@
     // 队名条
     p.push('<rect x="0" y="0" width="' + W + '" height="24" fill="#1565c0"/>');
     p.push('<text class="strip" x="300" y="17" text-anchor="middle" fill="#fff">' + escXml('主队 · ' + state.teams.home.formation) + '</text>');
+    (function drawCoach(c, y) {
+      var x = W - 16;
+      if (c.red) { x -= 10; p.push('<rect x="' + x + '" y="' + y + '" width="8" height="12" rx="1" fill="#e53935" stroke="#fff" stroke-width="1"/>'); if (c.red > 1) p.push('<text x="' + (x + 4) + '" y="' + (y + 9) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#fff">' + c.red + '</text>'); x -= 6; }
+      if (c.yellow) { x -= 10; p.push('<rect x="' + x + '" y="' + y + '" width="8" height="12" rx="1" fill="#fbc02d" stroke="#fff" stroke-width="1"/>'); if (c.yellow > 1) p.push('<text x="' + (x + 4) + '" y="' + (y + 9) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#4e342e">' + c.yellow + '</text>'); }
+    })(state.teams.home.coach, 6);
     p.push('<rect x="0" y="896" width="' + W + '" height="24" fill="#eceff1"/>');
     p.push('<text class="strip" x="300" y="913" text-anchor="middle" fill="#263238">' + escXml('客队 · ' + state.teams.away.formation) + '</text>');
+    (function drawCoach(c, y) {
+      var x = W - 16;
+      if (c.red) { x -= 10; p.push('<rect x="' + x + '" y="' + y + '" width="8" height="12" rx="1" fill="#e53935" stroke="#fff" stroke-width="1"/>'); if (c.red > 1) p.push('<text x="' + (x + 4) + '" y="' + (y + 9) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#fff">' + c.red + '</text>'); x -= 6; }
+      if (c.yellow) { x -= 10; p.push('<rect x="' + x + '" y="' + y + '" width="8" height="12" rx="1" fill="#fbc02d" stroke="#fff" stroke-width="1"/>'); if (c.yellow > 1) p.push('<text x="' + (x + 4) + '" y="' + (y + 9) + '" text-anchor="middle" font-size="8" font-weight="800" fill="#4e342e">' + c.yellow + '</text>'); }
+    })(state.teams.away.coach, 902);
     // 球员
     ['home', 'away'].forEach(function (team) {
       var t = state.teams[team];
@@ -1359,6 +1516,11 @@
         }
         p.push('<circle cx="' + cx + '" cy="' + cy + '" r="18" fill="' + (isHome ? '#2979ff' : '#ffffff') + '" stroke="' + (isHome ? '#fff' : '#90a4ae') + '" stroke-width="2"/>');
         p.push('<text class="' + (isHome ? 'numw' : 'numb') + '" x="' + cx + '" y="' + (cy + 6) + '" text-anchor="middle">' + escXml(pl.jn) + '</text>');
+        if (s.captain) {
+          var cbx = cx - 12, cby = cy - 12;
+          p.push('<circle cx="' + cbx + '" cy="' + cby + '" r="7.5" fill="#ffc107" stroke="#fff" stroke-width="1.5"/>');
+          p.push('<text x="' + cbx + '" y="' + (cby + 3) + '" text-anchor="middle" font-size="9" font-weight="800" fill="#4e342e">C</text>');
+        }
         if (s.subOut != null) {
           p.push('<g><rect x="' + (cx - 22) + '" y="' + (cy + 42) + '" width="44" height="16" rx="3" fill="#e53935"/><text class="subtag" x="' + cx + '" y="' + (cy + 54) + '" text-anchor="middle">↓' + s.subOut + "'</text></g>");
         } else if (s.subIn != null) {
@@ -1369,8 +1531,24 @@
           p.push('<circle cx="' + bx + '" cy="' + by + '" r="9" fill="#e53935" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle">' + s.goals + '</text>');
           by += 20;
         }
+        if (s.ownGoals) {
+          p.push('<circle cx="' + bx + '" cy="' + by + '" r="8" fill="#ab47bc" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle">' + (s.ownGoals > 1 ? s.ownGoals : '乌') + '</text>');
+          by += 18;
+        }
         if (s.assists) {
           p.push('<circle cx="' + bx + '" cy="' + by + '" r="8" fill="#43a047" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle">' + (s.assists > 1 ? s.assists : 'A') + '</text>');
+          by += 18;
+        }
+        if (s.penScored) {
+          p.push('<circle cx="' + bx + '" cy="' + by + '" r="8" fill="#1976d2" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle">' + (s.penScored > 1 ? s.penScored : '点') + '</text>');
+          by += 18;
+        }
+        if (s.penMissed) {
+          p.push('<circle cx="' + bx + '" cy="' + by + '" r="8" fill="#616161" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle">' + (s.penMissed > 1 ? s.penMissed : '失') + '</text>');
+          by += 18;
+        }
+        if (s.injury) {
+          p.push('<circle cx="' + bx + '" cy="' + by + '" r="8" fill="#e53935" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 4) + '" text-anchor="middle">✚</text>');
           by += 18;
         }
         if (s.yellow) {
@@ -1448,7 +1626,8 @@
       var oldSlots = state.teams[team].slots;
       var newSlots = buildSlots(e.target.value, teamSide(team)).map(function (s) {
         return { line: s.line, idx: s.idx, x: s.x, y: s.y, pos: s.pos, playerId: null,
-                 goals: 0, assists: 0, yellow: 0, red: 0, subIn: null, subOut: null, outs: [] };
+                 goals: 0, assists: 0, yellow: 0, red: 0, ownGoals: 0, penScored: 0, penMissed: 0,
+                 injury: false, subIn: null, subOut: null, outs: [], captain: false };
       });
       // 尽量保留已放好的球员（按原顺序回填）
       var placed = oldSlots.filter(function (s) { return s.playerId; }).map(function (s) { return s.playerId; });
@@ -1502,7 +1681,8 @@
       t.slots.forEach(function (s) {
         s.playerId = null;
         s.goals = s.assists = s.yellow = s.red = 0;
-        s.subIn = null; s.subOut = null; s.outs = [];
+        s.ownGoals = s.penScored = s.penMissed = 0; s.injury = false;
+        s.subIn = null; s.subOut = null; s.outs = []; s.captain = false;
       });
       t.subs = players.map(function (p) { return { playerId: p.id }; });
       // 按槽位顺序（门将→后卫→中场→前锋）依次从候选名单取人填入
