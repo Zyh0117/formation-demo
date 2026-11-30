@@ -554,6 +554,17 @@
     cursor: pointer; font-size: 15px; font-weight: 700;
   }
   .stat-row .ctl .val { min-width: 24px; text-align: center; font-weight: 700; }
+  /* 标注弹层里的开关型按钮（受伤/队长）：不受计数按钮 28px 固定尺寸限制 */
+  .stat-row .ctl button[data-action] {
+    width: auto; height: auto;
+    padding: 5px 12px;
+    font-size: 13px; font-weight: 600;
+    white-space: nowrap;
+    color: #555;
+  }
+  .stat-row .ctl button[data-action].on {
+    background: #43a047; border-color: #43a047; color: #fff;
+  }
   .modal .close-btn {
     margin-top: 14px;
     width: 100%;
