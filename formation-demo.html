@@ -346,6 +346,16 @@
     border-radius: 50%;
     opacity: .9;
   }
+  /* 位置缩写标签：号码上方 */
+  .player-marker .pos-tag {
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0,0,0,.8);
+    letter-spacing: .3px;
+    line-height: 1;
+    margin-bottom: 2px;
+  }
   /* 球员名字 */
   .player-marker .pname {
     font-size: 12px;
@@ -438,8 +448,14 @@
     cursor: pointer;
     display: flex; align-items: center; justify-content: center;
     color: rgba(255,255,255,.85);
-    font-size: 14px;
+    font-size: 11px;
     font-weight: 700;
+    letter-spacing: .3px;
+    text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  }
+  .empty-slot.pickable {
+    color: #fff;
+    text-shadow: 0 0 5px rgba(255,235,59,.95);
   }
   .empty-slot.blocked {
     border-color: rgba(255,100,100,.5);
@@ -538,6 +554,7 @@
     <button id="undoBtn" class="tool-btn" disabled title="撤销 (Ctrl+Z)">↶ 撤销</button>
     <button id="redoBtn" class="tool-btn" disabled title="重做 (Ctrl+Y)">↷ 重做</button>
     <button id="exportBtn" class="tool-btn">↓ 导出 JSON</button>
+    <button id="exportPngBtn" class="tool-btn" title="把当前阵型图导出为 PNG 图片">🖼 导出图片</button>
     <button id="importBtn" class="tool-btn">↑ 导入 JSON</button>
     <input type="file" id="importFile" accept="application/json,.json" style="display:none">
     <span class="save-tip" id="saveTip">改动会自动保存到本地</span>
@@ -632,7 +649,7 @@
       t.formation = formation;
       // 用阵型重建坐标，再按索引回填球员与统计
       t.slots = buildSlots(formation, teamSide(team)).map(function (s) {
-        return { line: s.line, idx: s.idx, x: s.x, y: s.y, playerId: null,
+        return { line: s.line, idx: s.idx, x: s.x, y: s.y, pos: s.pos, playerId: null,
                  goals: 0, assists: 0, yellow: 0, red: 0, subIn: null, subOut: null, outs: [] };
       });
       (src.slots || []).forEach(function (os, i) {
@@ -724,6 +741,27 @@
     });
   }
 
+  /* ---------- 纯函数：阵型 -> 各线位置缩写（从左到右，不含门将） ---------- */
+  var POSITION_MAP = {
+    '4-4-2':   [['LB','CB','CB','RB'], ['LM','CM','CM','RM'], ['ST','ST']],
+    '4-3-3':   [['LB','CB','CB','RB'], ['CM','CM','CM'], ['LW','ST','RW']],
+    '3-5-2':   [['CB','CB','CB'], ['LM','CM','CM','CM','RM'], ['ST','ST']],
+    '4-2-3-1': [['LB','CB','CB','RB'], ['DM','DM'], ['LM','AM','RM'], ['ST']],
+    '3-4-3':   [['CB','CB','CB'], ['LM','CM','CM','RM'], ['LW','ST','RW']],
+    '5-4-1':   [['LWB','CB','CB','CB','RWB'], ['LM','CM','CM','RM'], ['ST']],
+    '4-5-1':   [['LB','CB','CB','RB'], ['LM','CM','CM','CM','RM'], ['ST']],
+    '4-1-4-1': [['LB','CB','CB','RB'], ['DM'], ['LM','CM','CM','RM'], ['ST']],
+    '3-4-1-2': [['CB','CB','CB'], ['LM','CM','CM','RM'], ['AM'], ['ST','ST']],
+    '5-3-2':   [['LWB','CB','CB','CB','RWB'], ['CM','CM','CM'], ['ST','ST']]
+  };
+  function positionLabel(formation, line, idx) {
+    if (line === -1) return 'GK';
+    var arr = POSITION_MAP[formation];
+    if (!arr) return '';
+    var row = arr[line];
+    return (row && row[idx]) || '';
+  }
+
   /* ---------- 纯函数：阵型 -> 线人数 ---------- */
   function formationLines(formation) {
     return String(formation).split('-').map(Number).filter(function (n) { return n > 0; });
@@ -745,6 +783,7 @@
     // 计算 x/y（归一化 0~1）
     // 主队严格在上半场 (y < 0.5)，客队严格在下半场 (y > 0.5)，互不穿插
     slots.forEach(function (s) {
+      s.pos = positionLabel(formation, s.line, s.idx);
       var total = lines.length;
       var denom = Math.max(1, total - 1);
       if (s.line === -1) {
@@ -773,7 +812,7 @@
     var t = state.teams[team];
     var players = team === 'home' ? HOME_PLAYERS : AWAY_PLAYERS;
     t.slots = buildSlots(t.formation, teamSide(team)).map(function (s) {
-      return { line: s.line, idx: s.idx, x: s.x, y: s.y, playerId: null,
+      return { line: s.line, idx: s.idx, x: s.x, y: s.y, pos: s.pos, playerId: null,
                goals: 0, assists: 0, yellow: 0, red: 0, subIn: null, subOut: null };
     });
     // 赛前清空：所有球员先进入候选名单，由用户手动摆放
@@ -943,7 +982,7 @@
           var slotCls = pickable ? ' pickable' : (blocked ? ' blocked' : '');
           html += '<div class="empty-slot' + slotCls + '" ' +
                   'style="left:' + x + '%;top:' + y + '%;" ' +
-                  'data-team="' + team + '" data-slot="' + i + '" data-action="place"></div>';
+                  'data-team="' + team + '" data-slot="' + i + '" data-action="place">' + (s.pos || '') + '</div>';
           return;
         }
 
@@ -959,6 +998,7 @@
 
         html += '<div class="player-marker ' + cls + '" style="left:' + x + '%;top:' + y + '%;" ' +
                 'data-team="' + team + '" data-slot="' + i + '" data-player="' + p.id + '" data-action="click-player">' +
+                '<div class="pos-tag">' + (s.pos || '') + '</div>' +
                 '<div class="num">' + p.jn +
                 (badges ? '<div class="badges">' + badges + '</div>' : '') +
                 '</div>' +
@@ -1262,6 +1302,129 @@
     hint('', '已导出 JSON 文件，可用「导入 JSON」恢复。');
   }
 
+  /* ---------- 导出阵型图为 PNG（自包含 SVG -> canvas，零依赖、离线可用） ---------- */
+  function escXml(t) {
+    return String(t == null ? '' : t)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  }
+
+  function buildExportSVG() {
+    var W = 600, H = 920;
+    var p = [];
+    p.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">');
+    p.push('<style>' +
+      '.pos{font:700 12px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:3px;paint-order:stroke;stroke-linejoin:round;}' +
+      '.name{font:600 14px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;fill:#fff;stroke:rgba(0,0,0,.75);stroke-width:3px;paint-order:stroke;stroke-linejoin:round;}' +
+      '.numw{font:800 18px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;fill:#fff;}' +
+      '.numb{font:800 18px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;fill:#263238;}' +
+      '.strip{font:700 14px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;}' +
+      '.badge{font:800 10px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;fill:#fff;}' +
+      '.subtag{font:700 11px -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;fill:#fff;}' +
+      '</style>');
+    // 背景：条纹草坪 + 半场底色区分
+    p.push('<defs><pattern id="grass" patternUnits="userSpaceOnUse" width="600" height="68">' +
+      '<rect width="600" height="34" fill="#2e7d32"/><rect y="34" width="600" height="34" fill="#3c8c40"/></pattern></defs>');
+    p.push('<rect width="' + W + '" height="' + H + '" fill="url(#grass)"/>');
+    p.push('<rect x="0" y="0" width="' + W + '" height="460" fill="rgba(41,121,255,0.06)"/>');
+    p.push('<rect x="0" y="460" width="' + W + '" height="460" fill="rgba(255,255,255,0.06)"/>');
+    // 球场线（原 300x460 坐标 x2）
+    var L = 'rgba(255,255,255,0.82)';
+    p.push('<g fill="none" stroke="' + L + '" stroke-width="5" stroke-linejoin="round">');
+    p.push('<rect x="20" y="20" width="560" height="880" rx="16"/>');
+    p.push('<line x1="20" y1="460" x2="580" y2="460"/>');
+    p.push('<circle cx="300" cy="460" r="68"/>');
+    p.push('<rect x="120" y="20" width="360" height="104"/>');
+    p.push('<rect x="210" y="20" width="180" height="44"/>');
+    p.push('<rect x="120" y="796" width="360" height="104"/>');
+    p.push('<rect x="210" y="856" width="180" height="44"/>');
+    p.push('</g>');
+    p.push('<g fill="' + L + '"><circle cx="300" cy="460" r="5"/><circle cx="300" cy="88" r="5"/><circle cx="300" cy="832" r="5"/></g>');
+    // 队名条
+    p.push('<rect x="0" y="0" width="' + W + '" height="24" fill="#1565c0"/>');
+    p.push('<text class="strip" x="300" y="17" text-anchor="middle" fill="#fff">' + escXml('主队 · ' + state.teams.home.formation) + '</text>');
+    p.push('<rect x="0" y="896" width="' + W + '" height="24" fill="#eceff1"/>');
+    p.push('<text class="strip" x="300" y="913" text-anchor="middle" fill="#263238">' + escXml('客队 · ' + state.teams.away.formation) + '</text>');
+    // 球员
+    ['home', 'away'].forEach(function (team) {
+      var t = state.teams[team];
+      var isHome = team === 'home';
+      t.slots.forEach(function (s) {
+        var cx = Math.round(s.x * W);
+        var cy = Math.round(s.y * H);
+        if (s.pos) p.push('<text class="pos" x="' + cx + '" y="' + (cy - 24) + '" text-anchor="middle">' + escXml(s.pos) + '</text>');
+        var pl = s.playerId ? findPlayer(team, s.playerId) : null;
+        if (!pl) {
+          p.push('<circle cx="' + cx + '" cy="' + cy + '" r="17" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="2" stroke-dasharray="5 4"/>');
+          return;
+        }
+        p.push('<circle cx="' + cx + '" cy="' + cy + '" r="18" fill="' + (isHome ? '#2979ff' : '#ffffff') + '" stroke="' + (isHome ? '#fff' : '#90a4ae') + '" stroke-width="2"/>');
+        p.push('<text class="' + (isHome ? 'numw' : 'numb') + '" x="' + cx + '" y="' + (cy + 6) + '" text-anchor="middle">' + escXml(pl.jn) + '</text>');
+        var nm = String(pl.name).replace(/^(主队|客队)球员/, '');
+        p.push('<text class="name" x="' + cx + '" y="' + (cy + 34) + '" text-anchor="middle">' + escXml(nm) + '</text>');
+        if (s.subOut != null) {
+          p.push('<g><rect x="' + (cx - 22) + '" y="' + (cy + 42) + '" width="44" height="16" rx="3" fill="#e53935"/><text class="subtag" x="' + cx + '" y="' + (cy + 54) + '" text-anchor="middle">↓' + s.subOut + "'</text></g>");
+        } else if (s.subIn != null) {
+          p.push('<g><rect x="' + (cx - 22) + '" y="' + (cy + 42) + '" width="44" height="16" rx="3" fill="#43a047"/><text class="subtag" x="' + cx + '" y="' + (cy + 54) + '" text-anchor="middle">↑' + s.subIn + "'</text></g>");
+        }
+        var bx = cx + 16, by = cy - 16;
+        if (s.goals) {
+          p.push('<circle cx="' + bx + '" cy="' + by + '" r="9" fill="#e53935" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle">' + s.goals + '</text>');
+          by += 20;
+        }
+        if (s.assists) {
+          p.push('<circle cx="' + bx + '" cy="' + by + '" r="8" fill="#43a047" stroke="#fff" stroke-width="1.5"/><text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle">' + (s.assists > 1 ? s.assists : 'A') + '</text>');
+          by += 18;
+        }
+        if (s.yellow) {
+          p.push('<rect x="' + (bx - 5) + '" y="' + (by - 7) + '" width="10" height="14" rx="1" fill="#fbc02d" stroke="#fff" stroke-width="1"/>');
+          if (s.yellow > 1) p.push('<text class="badge" x="' + bx + '" y="' + (by + 3) + '" text-anchor="middle" fill="#4e342e">' + s.yellow + '</text>');
+          by += 18;
+        }
+        if (s.red) {
+          p.push('<rect x="' + (bx - 5) + '" y="' + (by - 7) + '" width="10" height="14" rx="1" fill="#e53935" stroke="#fff" stroke-width="1"/>');
+        }
+      });
+    });
+    p.push('</svg>');
+    return p.join('');
+  }
+
+  function exportPNG() {
+    var svg = buildExportSVG();
+    var blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var img = new Image();
+    img.onload = function () {
+      var scale = 2;
+      var canvas = document.createElement('canvas');
+      canvas.width = 600 * scale;
+      canvas.height = 920 * scale;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#2e7d32';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(function (b) {
+        if (!b) { hint('warn', '导出失败，当前浏览器不支持图片导出'); return; }
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(b);
+        a.download = 'formation-' + new Date().toISOString().slice(0, 10) + '.png';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        var dl = a.href;
+        setTimeout(function () { URL.revokeObjectURL(dl); }, 1500);
+        hint('', '已导出阵型图 PNG。');
+      }, 'image/png');
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      hint('warn', '导出图片失败，请重试。');
+    };
+    img.src = url;
+  }
+
   function importJSON(file) {
     var reader = new FileReader();
     reader.onload = function () {
@@ -1287,7 +1450,7 @@
       pushHistory();
       var oldSlots = state.teams[team].slots;
       var newSlots = buildSlots(e.target.value, teamSide(team)).map(function (s) {
-        return { line: s.line, idx: s.idx, x: s.x, y: s.y, playerId: null,
+        return { line: s.line, idx: s.idx, x: s.x, y: s.y, pos: s.pos, playerId: null,
                  goals: 0, assists: 0, yellow: 0, red: 0, subIn: null, subOut: null, outs: [] };
       });
       // 尽量保留已放好的球员（按原顺序回填）
@@ -1365,6 +1528,8 @@
   document.getElementById('undoBtn').addEventListener('click', undo);
   document.getElementById('redoBtn').addEventListener('click', redo);
   document.getElementById('exportBtn').addEventListener('click', exportJSON);
+  var pngBtn = document.getElementById('exportPngBtn');
+  if (pngBtn) pngBtn.addEventListener('click', exportPNG);
   document.getElementById('importBtn').addEventListener('click', function () {
     document.getElementById('importFile').click();
   });
