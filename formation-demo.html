@@ -1002,7 +1002,6 @@
                 '<div class="num">' + p.jn +
                 (badges ? '<div class="badges">' + badges + '</div>' : '') +
                 '</div>' +
-                '<div class="pname">' + p.name.replace(/^(主队|客队)球员/, '') + '</div>' +
                 subTag + '</div>';
       });
     });
@@ -1360,8 +1359,6 @@
         }
         p.push('<circle cx="' + cx + '" cy="' + cy + '" r="18" fill="' + (isHome ? '#2979ff' : '#ffffff') + '" stroke="' + (isHome ? '#fff' : '#90a4ae') + '" stroke-width="2"/>');
         p.push('<text class="' + (isHome ? 'numw' : 'numb') + '" x="' + cx + '" y="' + (cy + 6) + '" text-anchor="middle">' + escXml(pl.jn) + '</text>');
-        var nm = String(pl.name).replace(/^(主队|客队)球员/, '');
-        p.push('<text class="name" x="' + cx + '" y="' + (cy + 34) + '" text-anchor="middle">' + escXml(nm) + '</text>');
         if (s.subOut != null) {
           p.push('<g><rect x="' + (cx - 22) + '" y="' + (cy + 42) + '" width="44" height="16" rx="3" fill="#e53935"/><text class="subtag" x="' + cx + '" y="' + (cy + 54) + '" text-anchor="middle">↓' + s.subOut + "'</text></g>");
         } else if (s.subIn != null) {
