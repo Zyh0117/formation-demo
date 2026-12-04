@@ -593,6 +593,11 @@
     <button data-mode="stats">赛后标注</button>
   </div>
   <div class="formation-bar">
+    <span class="team-label">赛制</span>
+    <select id="squadSize">
+      <option value="11">11 人制</option>
+      <option value="8">8 人制</option>
+    </select>
     <span class="team-label home-label">主队</span>
     <select id="homeFormation"></select>
     <span class="team-label away-label">客队</span>
@@ -641,7 +646,15 @@
   'use strict';
 
   /* ---------- 常量 ---------- */
-  var FORMATIONS = ['4-4-2','4-3-3','3-5-2','4-2-3-1','3-4-3','5-4-1','4-5-1','4-1-4-1','3-4-1-2','5-3-2'];
+  var FORMATIONS_11 = ['4-4-2','4-3-3','3-5-2','4-2-3-1','3-4-3','5-4-1','4-5-1','4-1-4-1','3-4-1-2','5-3-2'];
+  var FORMATIONS_8 = ['3-3-1','2-3-2','3-2-2','4-2-1','2-4-1','4-1-2'];
+  var FORMATIONS = FORMATIONS_11.concat(FORMATIONS_8);
+
+  function formationsForSize(size) { return size === 8 ? FORMATIONS_8 : FORMATIONS_11; }
+  function defaultFormation(team, size) {
+    if (size === 8) return team === 'home' ? '3-3-1' : '2-3-2';
+    return team === 'home' ? '4-3-3' : '4-4-2';
+  }
 
   /* ---------- 假名单数据 ---------- */
   function roster(prefix, nums) {
@@ -655,6 +668,7 @@
   /* ---------- 状态 ---------- */
   var state = {
     mode: 'lineup',          // lineup | stats
+    squadSize: 11,           // 11 | 8，按比赛赛制切换阵型组
     selectedPlayer: null,    // { team, playerId }
     pendingSub: null,        // { team, playerId } 待换上的替补
     search: { home: '', away: '' },
@@ -673,6 +687,7 @@
   function snapshotState() {
     return JSON.stringify({
       mode: state.mode,
+      squadSize: state.squadSize,
       home: {
         formation: state.teams.home.formation,
         slots: state.teams.home.slots.map(function (s) {
@@ -701,10 +716,12 @@
   function restoreState(json) {
     var d = JSON.parse(json);
     state.mode = d.mode === 'stats' ? 'stats' : 'lineup';
+    state.squadSize = d.squadSize === 8 ? 8 : 11;
     ['home', 'away'].forEach(function (team) {
       var src = d[team] || {};
       var t = state.teams[team];
-      var formation = FORMATIONS.indexOf(src.formation) >= 0 ? src.formation : t.formation;
+      var allowed = formationsForSize(state.squadSize);
+      var formation = allowed.indexOf(src.formation) >= 0 ? src.formation : defaultFormation(team, state.squadSize);
       t.formation = formation;
       t.coach = { yellow: (src.coach && src.coach.yellow) || 0, red: (src.coach && src.coach.red) || 0 };
       // 用阵型重建坐标，再按索引回填球员与统计
@@ -820,7 +837,14 @@
     '4-5-1':   [['LB','CB','CB','RB'], ['LM','CM','CM','CM','RM'], ['ST']],
     '4-1-4-1': [['LB','CB','CB','RB'], ['DM'], ['LM','CM','CM','RM'], ['ST']],
     '3-4-1-2': [['CB','CB','CB'], ['LM','CM','CM','RM'], ['AM'], ['ST','ST']],
-    '5-3-2':   [['LWB','CB','CB','CB','RWB'], ['CM','CM','CM'], ['ST','ST']]
+    '5-3-2':   [['LWB','CB','CB','CB','RWB'], ['CM','CM','CM'], ['ST','ST']],
+    // 八人制（门将 + 7 人）
+    '3-3-1':   [['CB','CB','CB'], ['CM','CM','CM'], ['ST']],
+    '2-3-2':   [['CB','CB'], ['CM','CM','CM'], ['ST','ST']],
+    '3-2-2':   [['CB','CB','CB'], ['CM','CM'], ['ST','ST']],
+    '4-2-1':   [['LB','CB','CB','RB'], ['CM','CM'], ['ST']],
+    '2-4-1':   [['CB','CB'], ['LM','CM','CM','RM'], ['ST']],
+    '4-1-2':   [['LB','CB','CB','RB'], ['DM'], ['ST','ST']]
   };
   function positionLabel(formation, line, idx) {
     if (line === -1) return 'GK';
@@ -1126,9 +1150,12 @@
   }
 
   function initSeasons() {
+    var sizeSel = document.getElementById('squadSize');
+    if (sizeSel) sizeSel.value = String(state.squadSize);
+    var list = formationsForSize(state.squadSize);
     ['home', 'away'].forEach(function (team) {
       var sel = document.getElementById(team + 'Formation');
-      sel.innerHTML = FORMATIONS.map(function (f) {
+      sel.innerHTML = list.map(function (f) {
         return '<option value="' + f + '"' + (state.teams[team].formation === f ? ' selected' : '') + '>' + f + '</option>';
       }).join('');
     });
@@ -1631,6 +1658,36 @@
   document.addEventListener('click', handleClicks);
 
   document.addEventListener('change', function (e) {
+    if (e.target.id === 'squadSize') {
+      pushHistory();
+      state.squadSize = e.target.value === '8' ? 8 : 11;
+      var allowed = formationsForSize(state.squadSize);
+      ['home', 'away'].forEach(function (team) {
+        var t = state.teams[team];
+        if (allowed.indexOf(t.formation) < 0) {
+          t.formation = defaultFormation(team, state.squadSize);
+        }
+        var oldSlots = t.slots;
+        var placed = oldSlots.filter(function (s) { return s.playerId; }).map(function (s) { return s.playerId; });
+        var newSlots = buildSlots(t.formation, teamSide(team)).map(function (s) {
+          return { line: s.line, idx: s.idx, x: s.x, y: s.y, pos: s.pos, playerId: null,
+                   goals: 0, assists: 0, yellow: 0, red: 0, ownGoals: 0, penScored: 0, penMissed: 0,
+                   injury: false, subIn: null, subOut: null, outs: [], captain: false };
+        });
+        for (var i = 0; i < newSlots.length && i < placed.length; i++) {
+          newSlots[i].playerId = placed[i];
+        }
+        t.slots = newSlots;
+        var startIds = {};
+        newSlots.forEach(function (s) { if (s.playerId) startIds[s.playerId] = true; });
+        t.subs = allPlayers(team).filter(function (p) { return !startIds[p.id]; })
+          .map(function (p) { return { playerId: p.id }; });
+      });
+      state.selectedPlayer = null;
+      state.pendingSub = null;
+      render();
+      return;
+    }
     if (e.target.id === 'homeFormation' || e.target.id === 'awayFormation') {
       var team = e.target.id === 'homeFormation' ? 'home' : 'away';
       pushHistory();
